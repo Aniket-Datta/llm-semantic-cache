@@ -35,7 +35,7 @@ scope; otherwise call the LLM.
 {
   "question": "How do I reset my password?",
   "tenant_id": "acme",
-  "model": "gemini-2.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
   "system_prompt": "You are a concise support assistant."
 }
 ```
@@ -113,7 +113,7 @@ Copy it to `.env` for local dev.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | — | Gemini API key (required for live LLM calls). |
-| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Default model used on a miss. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Default model used on a miss. |
 | `THRESHOLD` | `0.85` | Cosine threshold for a hit. **Placeholder — replaced by the Phase 3 sweep.** |
 | `TTL_SECONDS` | `86400` | Entries older than this are ignored at lookup and deleted. |
 | `MAX_ENTRIES` | `1000` | Max entries per tenant before LRU eviction. |

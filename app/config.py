@@ -52,7 +52,7 @@ class Config:
 def load_config() -> Config:
     return Config(
         gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         threshold=_get_float("THRESHOLD", 0.85),
         ttl_seconds=_get_int("TTL_SECONDS", 86_400),
         max_entries=_get_int("MAX_ENTRIES", 1_000),
