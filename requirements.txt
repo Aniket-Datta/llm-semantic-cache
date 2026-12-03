@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sentence-transformers
+numpy
+pandas
+matplotlib
+scikit-learn
+httpx
+datasets
+google-genai
+python-dotenv
+pytest
+pytest-asyncio

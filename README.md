@@ -1,0 +1,143 @@
+# llm-semantic-cache
+
+A FastAPI service that answers repeated or paraphrased questions from a
+**semantic similarity cache** instead of calling the LLM. On a cache hit it
+returns a stored answer in milliseconds and makes **no LLM call**; on a miss it
+calls the LLM, stores the question/embedding/answer, and returns the new answer.
+
+- Embeddings: `sentence-transformers` (`all-MiniLM-L6-v2`, runs locally, free)
+- Similarity search: NumPy (cosine == dot product on normalized vectors)
+- Storage: SQLite
+- LLM (on a miss): Gemini free tier via the `google-genai` SDK
+- Tests: pytest · Container: Docker
+
+> Status: **Phase 0 (setup & design) complete.**
+
+---
+
+## Endpoint contract
+
+### `POST /ask`
+
+Answer a question from cache if a semantically similar one exists in the same
+scope; otherwise call the LLM.
+
+**Request body**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `question` | string | yes | The user's question. |
+| `tenant_id` | string | yes | Logical owner of the entry; scopes the cache. |
+| `model` | string | no | LLM the caller wants. Defaults to `GEMINI_MODEL`. Part of the scope. |
+| `system_prompt` | string | no | Instructions the answer was produced under. Defaults to `""`. Hashed into the scope. |
+
+```json
+{
+  "question": "How do I reset my password?",
+  "tenant_id": "acme",
+  "model": "gemini-2.5-flash-lite",
+  "system_prompt": "You are a concise support assistant."
+}
+```
+
+**Response body**
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `answer` | string | The answer (from cache on a hit, from the LLM on a miss). |
+| `cache_hit` | boolean | `true` if served from cache, `false` if the LLM was called. |
+| `similarity` | number | Cosine similarity of the best match (0.0–1.0). On a miss, the best score seen (may be below threshold) or `0.0` if the scope was empty. |
+| `latency_ms` | number | End-to-end handler latency in milliseconds. |
+
+```json
+{
+  "answer": "Go to Settings > Security > Reset password...",
+  "cache_hit": true,
+  "similarity": 0.93,
+  "latency_ms": 12.4
+}
+```
+
+### `GET /stats`
+
+Returns counters for observability. Optional `tenant_id` query param scopes the
+numbers to one tenant.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `hits` | integer | Requests served from cache. |
+| `misses` | integer | Requests that triggered an LLM call. |
+| `hit_rate` | number | `hits / (hits + misses)`, or `0.0` when there is no traffic. |
+| `entries` | integer | Number of stored cache entries. |
+| `llm_calls_saved` | integer | Equal to `hits`. |
+
+```json
+{
+  "hits": 42,
+  "misses": 108,
+  "hit_rate": 0.28,
+  "entries": 108,
+  "llm_calls_saved": 42
+}
+```
+
+> **Note:** `/stats` counters are kept in memory and **reset when the process
+> restarts**. `entries` is read from SQLite and persists.
+
+---
+
+## Cache scope (the correctness rule)
+
+A cached answer is reused **only** when a new request matches a stored entry on
+**all three** of these fields — a semantic match is valid only under the same
+instructions:
+
+1. `tenant_id` — never serve one tenant's answer to another (isolation).
+2. `model` — different models can give different answers.
+3. `prompt_hash = sha256(system_prompt)` — the stored answer was produced under
+   a specific system prompt; a different prompt must miss.
+
+Within a single scope `(tenant_id, model, prompt_hash)`, the match is **soft**:
+the incoming question's embedding is compared by cosine similarity against the
+stored questions, and the best match is a hit when `similarity >= THRESHOLD`.
+
+This is the standard pattern: **hard metadata boundaries + soft similarity.**
+
+---
+
+## Configuration
+
+All config is read from environment variables (see [`.env.example`](.env.example)).
+Copy it to `.env` for local dev.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | — | Gemini API key (required for live LLM calls). |
+| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Default model used on a miss. |
+| `THRESHOLD` | `0.85` | Cosine threshold for a hit. **Placeholder — replaced by the Phase 3 sweep.** |
+| `TTL_SECONDS` | `86400` | Entries older than this are ignored at lookup and deleted. |
+| `MAX_ENTRIES` | `1000` | Max entries per tenant before LRU eviction. |
+| `DB_PATH` | `cache.db` | SQLite file path. |
+| `LLM_CACHE_DIR` | `.llm_cache` | Disk cache of LLM responses (free eval reruns). |
+| `EMBED_CACHE_DIR` | `.embed_cache` | Disk cache of embeddings. |
+
+---
+
+## Setup (dev)
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env          # then edit .env and add GEMINI_API_KEY
+# (service run instructions land in Phase 1)
+```
+
+---
+
+## Limitations
+
+To be expanded as the project progresses. Known from the start: single process,
+in-memory similarity index, no authentication, `/stats` counters reset on
+restart. Evaluation uses a synthetic paraphrase workload and the QQP dataset
+(which has noisy labels) — details in Phase 3.
