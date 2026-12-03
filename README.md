@@ -11,7 +11,7 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Phase 0 (setup & design) complete.**
+> Status: **Phase 1 (core cache) complete.**
 
 ---
 
@@ -130,7 +130,20 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env          # then edit .env and add GEMINI_API_KEY
-# (service run instructions land in Phase 1)
+uvicorn app.main:app --reload   # serves on http://127.0.0.1:8000
+```
+
+The embedding model (~90 MB) downloads once on first startup and is cached
+locally. Interactive API docs are available at `/docs` once the server is up.
+
+```bash
+# Ask a question (first call for a scope is a miss -> calls the LLM)
+curl -X POST http://127.0.0.1:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is a semantic cache?", "tenant_id": "demo"}'
+
+# Inspect counters (optionally ?tenant_id=demo)
+curl http://127.0.0.1:8000/stats
 ```
 
 ---
