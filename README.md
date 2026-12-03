@@ -11,7 +11,7 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Phase 1 (core cache) complete.**
+> Status: **Phase 2 (production hardening: TTL + per-tenant LRU) complete.**
 
 ---
 

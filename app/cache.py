@@ -13,8 +13,21 @@ normalized, the dot product is the cosine similarity.
 On a miss we call the LLM, persist the new entry, and append its vector to the
 in-memory matrix so the next similar question hits.
 
-Note: TTL expiry and per-tenant LRU eviction are layered on in Phase 2; this
-module deliberately keeps the Phase 1 hit/miss path and stats counters only.
+Two production guards sit on top of this (Phase 2):
+
+* **TTL** - an entry older than ``ttl_seconds`` (measured from ``created_at``)
+  is treated as absent at lookup *and* deleted from memory and SQLite, so it
+  can never produce a hit and does not leak storage. A cleanup pass also runs
+  at startup.
+* **Per-tenant LRU** - each tenant may hold at most ``max_entries`` rows across
+  all of its scopes. On a miss insert that exceeds the limit we evict that
+  tenant's oldest ``last_accessed`` entry. The bound is per tenant, so one
+  noisy tenant cannot evict another tenant's cache.
+
+Both ``ttl_seconds <= 0`` and ``max_entries <= 0`` disable the respective
+guard. When a scope's matrix rows change we rebuild the matrix from the kept
+rows (scopes stay small - at most ``max_entries`` rows) rather than mutating it
+in place, which keeps the id list and matrix rows aligned.
 """
 
 from __future__ import annotations
@@ -67,6 +80,27 @@ class _Scope:
     def __len__(self) -> int:
         return len(self.ids)
 
+    def expired_indices(self, now: float, ttl_seconds: float) -> list[int]:
+        """Row indices whose age (now - created_at) exceeds the TTL."""
+        if ttl_seconds <= 0:
+            return []
+        return [i for i, created in enumerate(self.created_at)
+                if now - created > ttl_seconds]
+
+    def keep(self, keep_idxs: list[int]) -> None:
+        """Retain only ``keep_idxs`` (ascending), rebuilding every parallel list
+        and the matrix so ids and rows stay aligned."""
+        self.ids = [self.ids[i] for i in keep_idxs]
+        self.questions = [self.questions[i] for i in keep_idxs]
+        self.answers = [self.answers[i] for i in keep_idxs]
+        self.created_at = [self.created_at[i] for i in keep_idxs]
+        self.last_accessed = [self.last_accessed[i] for i in keep_idxs]
+        self.hit_count = [self.hit_count[i] for i in keep_idxs]
+        if keep_idxs and self.matrix is not None:
+            self.matrix = self.matrix[keep_idxs]
+        else:
+            self.matrix = None
+
 
 @dataclass
 class AskResult:
@@ -101,7 +135,11 @@ class SemanticCache:
     # -- lifecycle ---------------------------------------------------------
 
     def load(self) -> None:
-        """Rebuild the in-memory index from SQLite (call once at startup)."""
+        """Rebuild the in-memory index from SQLite (call once at startup).
+
+        Any entries that are already past their TTL are purged as part of the
+        rebuild so a stale cache never serves an expired answer after restart.
+        """
         with self._lock:
             self._scopes.clear()
             for row in self._db.all_entries():
@@ -115,6 +153,9 @@ class SemanticCache:
                     last_accessed=row.last_accessed,
                     hit_count=row.hit_count,
                 )
+            now = time.time()
+            for key in list(self._scopes.keys()):
+                self._purge_expired(key, now)
 
     # -- core path ---------------------------------------------------------
 
@@ -132,12 +173,12 @@ class SemanticCache:
         qvec = self._embedder.encode_one(question)
 
         with self._lock:
+            now = time.time()
+            self._purge_expired(key, now)
             scope = self._scopes.get(key)
             best_idx, best_score = self._best_match(scope, qvec)
 
             if scope is not None and best_score >= self._cfg.threshold:
-                # Hit: bump access stats in memory and on disk.
-                now = time.time()
                 scope.last_accessed[best_idx] = now
                 scope.hit_count[best_idx] += 1
                 self._db.touch(
@@ -178,6 +219,7 @@ class SemanticCache:
                 last_accessed=now,
                 hit_count=0,
             )
+            self._evict_lru(tenant_id)
             self._record(tenant_id, hit=False)
 
         return AskResult(answer=answer, cache_hit=False, similarity=best_score)
@@ -191,6 +233,53 @@ class SemanticCache:
         scores = scope.matrix @ qvec.astype(np.float32)
         best_idx = int(np.argmax(scores))
         return best_idx, float(scores[best_idx])
+
+    # -- production guards (caller must hold self._lock) -------------------
+
+    def _purge_expired(self, key: ScopeKey, now: float) -> None:
+        """Drop TTL-expired rows in one scope from memory and SQLite."""
+        scope = self._scopes.get(key)
+        if scope is None:
+            return
+        expired = scope.expired_indices(now, self._cfg.ttl_seconds)
+        if not expired:
+            return
+        expired_set = set(expired)
+        self._db.delete([scope.ids[i] for i in expired])
+        scope.keep([i for i in range(len(scope)) if i not in expired_set])
+        if len(scope) == 0:
+            del self._scopes[key]
+
+    def _evict_lru(self, tenant_id: str) -> None:
+        """Keep a tenant within max_entries by removing its least-recently
+        accessed rows across all of that tenant's scopes."""
+        if self._cfg.max_entries <= 0:
+            return
+        while self._tenant_entries(tenant_id) > self._cfg.max_entries:
+            victim = self._oldest_entry(tenant_id)
+            if victim is None:
+                return
+            key, idx = victim
+            scope = self._scopes[key]
+            self._db.delete([scope.ids[idx]])
+            scope.keep([i for i in range(len(scope)) if i != idx])
+            if len(scope) == 0:
+                del self._scopes[key]
+
+    def _tenant_entries(self, tenant_id: str) -> int:
+        return sum(len(s) for k, s in self._scopes.items() if k[0] == tenant_id)
+
+    def _oldest_entry(self, tenant_id: str) -> tuple[ScopeKey, int] | None:
+        oldest: tuple[ScopeKey, int] | None = None
+        oldest_at = float("inf")
+        for key, scope in self._scopes.items():
+            if key[0] != tenant_id:
+                continue
+            for i, accessed in enumerate(scope.last_accessed):
+                if accessed < oldest_at:
+                    oldest_at = accessed
+                    oldest = (key, i)
+        return oldest
 
     # -- stats -------------------------------------------------------------
 
