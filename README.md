@@ -114,7 +114,7 @@ Copy it to `.env` for local dev.
 | --- | --- | --- |
 | `GEMINI_API_KEY` | — | Gemini API key (required for live LLM calls). |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Default model used on a miss. |
-| `THRESHOLD` | `0.85` | Cosine threshold for a hit. **Placeholder — replaced by the Phase 3 sweep.** |
+| `THRESHOLD` | `0.85` | Cosine threshold for a hit. See [Evaluation](#evaluation) for how this is calibrated. |
 | `TTL_SECONDS` | `86400` | Entries older than this are ignored at lookup and deleted. |
 | `MAX_ENTRIES` | `1000` | Max entries per tenant before LRU eviction. |
 | `DB_PATH` | `cache.db` | SQLite file path. |
@@ -145,6 +145,50 @@ curl -X POST http://127.0.0.1:8000/ask \
 # Inspect counters (optionally ?tenant_id=demo)
 curl http://127.0.0.1:8000/stats
 ```
+
+---
+
+## Evaluation
+
+### Threshold sweep (QQP)
+
+`eval/qqp_sweep.py` calibrates the cosine threshold on the
+[Quora Question Pairs](https://huggingface.co/datasets/nyu-mll/glue) (QQP)
+*validation* split. It embeds ~1000 balanced pairs (500 duplicate / 500 not,
+seed 42) with the same normalized `all-MiniLM-L6-v2` model the service uses,
+sweeps the threshold from 0.60 to 0.98 (step 0.02), and reports precision and
+recall at each point. Outputs: `results/threshold_sweep.csv` and
+`results/pr_curve.png`. It makes **no API calls** and caches per-pair cosines, so
+reruns are free.
+
+```bash
+python -m eval.qqp_sweep
+```
+
+Selected points from the sweep:
+
+| threshold | precision | recall |
+| --- | --- | --- |
+| 0.80 | 0.80 | 0.74 |
+| 0.85 | ~0.83 | ~0.60 |
+| 0.90 | 0.88 | 0.42 |
+| 0.92 | 0.90 | 0.32 |
+| 0.96 | 0.95 | 0.15 |
+| 0.98 | 0.97 | 0.07 |
+
+**Caveat — why we do not blindly adopt the sweep's "winner."** The
+precision-first rule (max recall where precision ≥ 0.95) lands on **0.98**, but
+recall there is only ~7%: the cache would almost never hit. QQP is a deliberately
+hard benchmark full of lexically-similar-but-not-duplicate "hard negatives" with
+known-noisy labels, so precision is capped at moderate thresholds. QQP
+duplicate-detection is stricter than "is this a safe paraphrase to reuse a cached
+answer for," so this sweep is a **conservative lower bound**, not the production
+value.
+
+The default `THRESHOLD` is therefore kept at **0.85** pending the paraphrase
+workload and the adversarial false-positive analysis, which are more
+representative of real cache usage. The final recommended value is set after
+those runs.
 
 ---
 
