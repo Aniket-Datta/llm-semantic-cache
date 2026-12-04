@@ -1,0 +1,314 @@
+{
+  "summary": {
+    "model": "gemini-3.5-flash-lite",
+    "threshold": 0.85,
+    "paraphrase_source": "hand-written (curated, not LLM-generated)",
+    "counts": {
+      "seeds": 6,
+      "paraphrases": 18,
+      "controls": 10,
+      "total_calls": 34
+    },
+    "paraphrase_hit_rate": 0.5,
+    "paraphrase_hits": 9,
+    "control_false_hit_rate": 0.0,
+    "control_false_hits": 0,
+    "latency": {
+      "hit": {
+        "count": 9,
+        "median_ms": 16.65,
+        "p95_ms": 17.58,
+        "avg_ms": 16.14
+      },
+      "miss": {
+        "count": 25,
+        "median_ms": 3766.57,
+        "p95_ms": 9511.82,
+        "avg_ms": 3953.44
+      }
+    },
+    "hit_speedup_x": 226.2,
+    "llm_calls_without_cache": 34,
+    "llm_calls_with_cache": 25,
+    "llm_calls_saved": 9,
+    "cache_on_total_ms": 98981.18,
+    "cache_off_projected_ms": 128063.38,
+    "time_saved_projected_ms": 29082.2,
+    "min_paraphrase_similarity": 0.4808,
+    "max_control_similarity": 0.3738
+  },
+  "calls": [
+    {
+      "phase": "seed",
+      "question": "How do I reset my password?",
+      "base": "How do I reset my password?",
+      "cache_hit": false,
+      "similarity": 0.0,
+      "latency_ms": 20.490099996095523
+    },
+    {
+      "phase": "seed",
+      "question": "What is the capital of France?",
+      "base": "What is the capital of France?",
+      "cache_hit": false,
+      "similarity": 0.07471546530723572,
+      "latency_ms": 17.836600018199533
+    },
+    {
+      "phase": "seed",
+      "question": "How do I install Python on Windows?",
+      "base": "How do I install Python on Windows?",
+      "cache_hit": false,
+      "similarity": 0.1796915978193283,
+      "latency_ms": 6499.115600017831
+    },
+    {
+      "phase": "seed",
+      "question": "How can I get a refund for my order?",
+      "base": "How can I get a refund for my order?",
+      "cache_hit": false,
+      "similarity": 0.2809060215950012,
+      "latency_ms": 1102.0438999985345
+    },
+    {
+      "phase": "seed",
+      "question": "What payment methods do you accept?",
+      "base": "What payment methods do you accept?",
+      "cache_hit": false,
+      "similarity": 0.31792938709259033,
+      "latency_ms": 4912.437100021634
+    },
+    {
+      "phase": "seed",
+      "question": "What is machine learning?",
+      "base": "What is machine learning?",
+      "cache_hit": false,
+      "similarity": 0.149225652217865,
+      "latency_ms": 6667.516300018178
+    },
+    {
+      "phase": "paraphrase",
+      "question": "I forgot my password, how can I reset it?",
+      "base": "How do I reset my password?",
+      "cache_hit": true,
+      "similarity": 0.9368389844894409,
+      "latency_ms": 14.597300003515556
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What's the process to change my forgotten password?",
+      "base": "How do I reset my password?",
+      "cache_hit": false,
+      "similarity": 0.8206674456596375,
+      "latency_ms": 4945.529700024053
+    },
+    {
+      "phase": "paraphrase",
+      "question": "How can I recover access if I can't remember my password?",
+      "base": "How do I reset my password?",
+      "cache_hit": false,
+      "similarity": 0.7739444971084595,
+      "latency_ms": 2352.8928000014275
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Which city is the capital of France?",
+      "base": "What is the capital of France?",
+      "cache_hit": true,
+      "similarity": 0.94163578748703,
+      "latency_ms": 15.059400000609457
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What's France's capital city?",
+      "base": "What is the capital of France?",
+      "cache_hit": true,
+      "similarity": 0.9437223076820374,
+      "latency_ms": 16.81460000691004
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Name the capital city of France.",
+      "base": "What is the capital of France?",
+      "cache_hit": true,
+      "similarity": 0.8786829113960266,
+      "latency_ms": 16.767000022809952
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What's the way to set up Python on a Windows PC?",
+      "base": "How do I install Python on Windows?",
+      "cache_hit": false,
+      "similarity": 0.8179816603660583,
+      "latency_ms": 5204.2237000132445
+    },
+    {
+      "phase": "paraphrase",
+      "question": "How can I get Python running on Windows?",
+      "base": "How do I install Python on Windows?",
+      "cache_hit": true,
+      "similarity": 0.8554694652557373,
+      "latency_ms": 15.983199991751462
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Steps to install Python on a Windows machine?",
+      "base": "How do I install Python on Windows?",
+      "cache_hit": true,
+      "similarity": 0.9236529469490051,
+      "latency_ms": 17.895800003316253
+    },
+    {
+      "phase": "paraphrase",
+      "question": "How do I request a refund on my purchase?",
+      "base": "How can I get a refund for my order?",
+      "cache_hit": false,
+      "similarity": 0.8473280668258667,
+      "latency_ms": 8003.483500011498
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Can I get my money back for an order?",
+      "base": "How can I get a refund for my order?",
+      "cache_hit": false,
+      "similarity": 0.7685070037841797,
+      "latency_ms": 4049.0899000142235
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What's the process to be refunded for something I bought?",
+      "base": "How can I get a refund for my order?",
+      "cache_hit": false,
+      "similarity": 0.8453260660171509,
+      "latency_ms": 2862.375800003065
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Which payment options are available?",
+      "base": "What payment methods do you accept?",
+      "cache_hit": false,
+      "similarity": 0.755984902381897,
+      "latency_ms": 3975.8865000039805
+    },
+    {
+      "phase": "paraphrase",
+      "question": "How can I pay you?",
+      "base": "What payment methods do you accept?",
+      "cache_hit": false,
+      "similarity": 0.48075950145721436,
+      "latency_ms": 1201.1066999984905
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What ways can I use to pay?",
+      "base": "What payment methods do you accept?",
+      "cache_hit": false,
+      "similarity": 0.6911242008209229,
+      "latency_ms": 3542.4083000107203
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Can you explain what machine learning is?",
+      "base": "What is machine learning?",
+      "cache_hit": true,
+      "similarity": 0.9141942262649536,
+      "latency_ms": 14.362100017024204
+    },
+    {
+      "phase": "paraphrase",
+      "question": "What does the term machine learning mean?",
+      "base": "What is machine learning?",
+      "cache_hit": true,
+      "similarity": 0.9228357076644897,
+      "latency_ms": 16.646499978378415
+    },
+    {
+      "phase": "paraphrase",
+      "question": "Give me a definition of machine learning.",
+      "base": "What is machine learning?",
+      "cache_hit": true,
+      "similarity": 0.9057174921035767,
+      "latency_ms": 17.105500010075048
+    },
+    {
+      "phase": "control",
+      "question": "How tall is Mount Everest?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.17068184912204742,
+      "latency_ms": 900.254500011215
+    },
+    {
+      "phase": "control",
+      "question": "Who wrote Romeo and Juliet?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.25463393330574036,
+      "latency_ms": 5620.051499980036
+    },
+    {
+      "phase": "control",
+      "question": "What time zone is Tokyo in?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.17582398653030396,
+      "latency_ms": 918.741500005126
+    },
+    {
+      "phase": "control",
+      "question": "How many legs does a spider have?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.20855683088302612,
+      "latency_ms": 3999.6056999953
+    },
+    {
+      "phase": "control",
+      "question": "What is the boiling point of water at sea level?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.3738136887550354,
+      "latency_ms": 3766.572399996221
+    },
+    {
+      "phase": "control",
+      "question": "Recommend a good pasta recipe.",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.17151644825935364,
+      "latency_ms": 10934.915999998339
+    },
+    {
+      "phase": "control",
+      "question": "How do I tie a necktie?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.18463557958602905,
+      "latency_ms": 9888.906900014263
+    },
+    {
+      "phase": "control",
+      "question": "What is the speed of light in a vacuum?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.1448303610086441,
+      "latency_ms": 3500.9000999853015
+    },
+    {
+      "phase": "control",
+      "question": "When was the telephone invented?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.17181329429149628,
+      "latency_ms": 911.7264999949839
+    },
+    {
+      "phase": "control",
+      "question": "What language is most spoken in Brazil?",
+      "base": null,
+      "cache_hit": false,
+      "similarity": 0.3094345033168793,
+      "latency_ms": 3037.8367000084836
+    }
+  ]
+}

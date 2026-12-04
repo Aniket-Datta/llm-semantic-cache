@@ -1,0 +1,35 @@
+phase,question,base,cache_hit,similarity,latency_ms
+seed,How do I reset my password?,How do I reset my password?,0,0.0,20.49
+seed,What is the capital of France?,What is the capital of France?,0,0.0747,17.84
+seed,How do I install Python on Windows?,How do I install Python on Windows?,0,0.1797,6499.12
+seed,How can I get a refund for my order?,How can I get a refund for my order?,0,0.2809,1102.04
+seed,What payment methods do you accept?,What payment methods do you accept?,0,0.3179,4912.44
+seed,What is machine learning?,What is machine learning?,0,0.1492,6667.52
+paraphrase,"I forgot my password, how can I reset it?",How do I reset my password?,1,0.9368,14.6
+paraphrase,What's the process to change my forgotten password?,How do I reset my password?,0,0.8207,4945.53
+paraphrase,How can I recover access if I can't remember my password?,How do I reset my password?,0,0.7739,2352.89
+paraphrase,Which city is the capital of France?,What is the capital of France?,1,0.9416,15.06
+paraphrase,What's France's capital city?,What is the capital of France?,1,0.9437,16.81
+paraphrase,Name the capital city of France.,What is the capital of France?,1,0.8787,16.77
+paraphrase,What's the way to set up Python on a Windows PC?,How do I install Python on Windows?,0,0.818,5204.22
+paraphrase,How can I get Python running on Windows?,How do I install Python on Windows?,1,0.8555,15.98
+paraphrase,Steps to install Python on a Windows machine?,How do I install Python on Windows?,1,0.9237,17.9
+paraphrase,How do I request a refund on my purchase?,How can I get a refund for my order?,0,0.8473,8003.48
+paraphrase,Can I get my money back for an order?,How can I get a refund for my order?,0,0.7685,4049.09
+paraphrase,What's the process to be refunded for something I bought?,How can I get a refund for my order?,0,0.8453,2862.38
+paraphrase,Which payment options are available?,What payment methods do you accept?,0,0.756,3975.89
+paraphrase,How can I pay you?,What payment methods do you accept?,0,0.4808,1201.11
+paraphrase,What ways can I use to pay?,What payment methods do you accept?,0,0.6911,3542.41
+paraphrase,Can you explain what machine learning is?,What is machine learning?,1,0.9142,14.36
+paraphrase,What does the term machine learning mean?,What is machine learning?,1,0.9228,16.65
+paraphrase,Give me a definition of machine learning.,What is machine learning?,1,0.9057,17.11
+control,How tall is Mount Everest?,,0,0.1707,900.25
+control,Who wrote Romeo and Juliet?,,0,0.2546,5620.05
+control,What time zone is Tokyo in?,,0,0.1758,918.74
+control,How many legs does a spider have?,,0,0.2086,3999.61
+control,What is the boiling point of water at sea level?,,0,0.3738,3766.57
+control,Recommend a good pasta recipe.,,0,0.1715,10934.92
+control,How do I tie a necktie?,,0,0.1846,9888.91
+control,What is the speed of light in a vacuum?,,0,0.1448,3500.9
+control,When was the telephone invented?,,0,0.1718,911.73
+control,What language is most spoken in Brazil?,,0,0.3094,3037.84

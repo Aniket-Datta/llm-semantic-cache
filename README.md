@@ -11,7 +11,7 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Phase 2 (production hardening: TTL + per-tenant LRU) complete.**
+> Status: **Phase 3 (evaluation: QQP threshold sweep + paraphrase/control workload) complete.**
 
 ---
 
@@ -189,6 +189,46 @@ The default `THRESHOLD` is therefore kept at **0.85** pending the paraphrase
 workload and the adversarial false-positive analysis, which are more
 representative of real cache usage. The final recommended value is set after
 those runs.
+
+### Workload (paraphrase + control)
+
+`eval/workload.py` drives the **real** `SemanticCache` (real embedder +
+`DiskCachedLLM(GeminiLLM)`) on a small, **synthetic, hand-written** workload
+(*curated, not LLM-generated*): **6 base questions**, **18 paraphrases** that
+should hit, and **10 unrelated controls** that should miss. Bases are seeded as
+misses into a throwaway database, then paraphrases and controls are probed. LLM
+responses are disk-cached, so only the first (cold) run spends free-tier quota.
+Outputs: [`results/workload_results.md`](results/workload_results.md) and
+[`results/control_results.md`](results/control_results.md) (plus `workload.csv`
+/ `workload.json`).
+
+```bash
+python -m eval.workload
+```
+
+Results at the current `THRESHOLD = 0.85`:
+
+| Metric | Value |
+| --- | --- |
+| Paraphrase hit-rate | 50.0% (9/18) |
+| Control false-hit-rate | 0.0% (0/10) |
+| Hit latency (median) | ~17 ms |
+| Miss latency (median) | ~3.8 s (live LLM call) |
+| Median hit speedup | ~226× |
+| Min paraphrase similarity | 0.4808 |
+| Max control similarity | 0.3738 |
+
+**Separation gap.** Every true paraphrase scores **0.48–0.94** while the
+closest unrelated control tops out at **0.37** — a wide margin. At 0.85 the cache
+is very safe (zero false hits) but leaves hits on the table: lowering the
+threshold toward **~0.78–0.82** would recover most of the missed paraphrases
+while keeping control false-hits at zero on this set. This agrees with the
+industry sweet spot and contrasts with QQP's ultra-conservative 0.98. The
+adversarial false-positive analysis (next) is what finally locks the value.
+
+> **Latency caveat.** The ~3.8 s miss latency is only realistic on a *cold* run
+> that actually calls Gemini. Reruns are served from the on-disk LLM cache and
+> return in milliseconds, so the headline speedup only reflects the first run.
 
 ---
 
