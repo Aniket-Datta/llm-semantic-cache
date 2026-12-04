@@ -5,7 +5,8 @@ Three pieces live here:
 * ``LLM`` - a tiny Protocol so the cache depends on an interface, not a vendor.
   Tests inject a fake object with the same ``complete`` signature.
 * ``GeminiLLM`` - the real backend, using the ``google-genai`` SDK against the
-  Gemini free tier, with exponential backoff on 429 (rate-limit) errors.
+  Gemini free tier, with exponential backoff on transient errors: 429
+  (rate-limit) and 503 (``UNAVAILABLE`` / model overloaded).
 * ``DiskCachedLLM`` - a decorator that memoizes answers to disk, keyed by the
   full scope (model + system prompt + question). This keeps eval reruns free.
 """
@@ -84,7 +85,7 @@ class GeminiLLM:
                 return text
             except Exception as err:  # noqa: BLE001 - we re-raise below
                 last_err = err
-                if self._is_rate_limit(err) and attempt < self._max_retries - 1:
+                if self._is_retryable(err) and attempt < self._max_retries - 1:
                     # Exponential backoff: 1s, 2s, 4s, 8s, ...
                     time.sleep(self._base_delay * (2**attempt))
                     continue
@@ -93,9 +94,22 @@ class GeminiLLM:
         raise LLMError(str(last_err))
 
     @staticmethod
-    def _is_rate_limit(err: Exception) -> bool:
+    def _is_retryable(err: Exception) -> bool:
+        """True for transient errors worth backing off and retrying.
+
+        Covers 429 rate-limits (``resource_exhausted``) and 503 server
+        overload (``UNAVAILABLE`` / "high demand"), both of which the Gemini
+        free tier returns intermittently and which usually clear on retry.
+        """
         text = str(err).lower()
-        return "429" in text or "resource_exhausted" in text or "rate" in text
+        return (
+            "429" in text
+            or "resource_exhausted" in text
+            or "rate" in text
+            or "503" in text
+            or "unavailable" in text
+            or "overloaded" in text
+        )
 
 
 class DiskCachedLLM:
