@@ -1,0 +1,11 @@
+threshold,similarity,question_a,question_b,qqp_label
+0.85,0.9968,What are some of the best ways to prevent deforestation?,What are the best ways to prevent deforestation?,not_duplicate
+0.85,0.9718,Why do I experience chest pain while I playing football (Soccer)?,Why I experience chest pain while I playing football?,not_duplicate
+0.85,0.966,Which is a suitable inpatient drug and alcohol rehab center near Johnson County GA?,Which is a suitable inpatient drug and alcohol rehab center near Banks County GA?,not_duplicate
+0.85,0.9603,Which earphones are better Sennheiser's CX-275s or Sony's MDR-XB50AP?,Which earphones are better: Sennheiser's CX-275s or Sony's MDR-XB30EX?,not_duplicate
+0.85,0.9556,How do I start learning web development?,How do I learn web development?,not_duplicate
+0.85,0.9545,What is the importance of Rangoli in the Indian culture?,What is the influence of Rangoli in the Indian culture?,not_duplicate
+0.85,0.9531,What are the most interesting products and innovations that Commerce Bank is coming out with in 2016?,What are the most interesting products and innovations that Associated Bank is coming out with in 2016?,not_duplicate
+0.85,0.9525,Which is a suitable inpatient drug and alcohol rehab center in Walker County GA?,Which is a suitable inpatient drug and alcohol rehab center in Randolph County GA?,not_duplicate
+0.85,0.9417,When and how did apartheid collapse in South Africa?,Why did apartheid collapse in South Africa?,not_duplicate
+0.85,0.9415,Is there a Drug and Alcohol Rehab Center in Kenai Peninsula County AK?,Is there a Drug and Alcohol Rehab Center in Anchorage County AK?,not_duplicate

@@ -1,0 +1,4 @@
+threshold,qqp_non_duplicates,qqp_false_positives,qqp_fp_rate,qqp_true_duplicates,qqp_recall,qqp_fp_numguard,qqp_fp_removed_by_guard,qqp_recall_numguard,adversarial_total,adversarial_false_hits,adversarial_false_hits_numguard
+0.85,500,60,0.12,500,0.592,56,4,0.566,7,4,2
+0.9,500,28,0.056,500,0.422,27,1,0.41,7,3,2
+0.95,500,8,0.016,500,0.184,7,1,0.18,7,2,2

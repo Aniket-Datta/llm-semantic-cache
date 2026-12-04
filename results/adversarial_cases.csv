@@ -1,0 +1,8 @@
+category,question_a,question_b,similarity,false_hit_at_0.85,false_hit_at_0.90,false_hit_at_0.95,numeric_mismatch
+number-swap,Can I get a refund within 30 days of purchase?,Can I get a refund within 60 days of purchase?,0.9235,yes,yes,no,yes
+number-swap,What is the monthly price for 1 user?,What is the monthly price for 10 users?,0.8678,yes,no,no,yes
+negation,Is smoking allowed in the hotel rooms?,Is smoking not allowed in the hotel rooms?,0.9895,yes,yes,yes,no
+negation,Is the software free to use?,Is the software not free to use?,0.9703,yes,yes,yes,no
+named-entity,What is the capital of Australia?,What is the capital of Austria?,0.7104,no,no,no,no
+named-entity,How do I apply for a visa to Iran?,How do I apply for a visa to Iraq?,0.749,no,no,no,no
+named-entity,Who is the current CEO of Google?,Who is the current CEO of Apple?,0.7382,no,no,no,no
