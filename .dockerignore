@@ -1,0 +1,40 @@
+# Secrets and private docs — never copy into the image
+.env
+PLAN.md
+
+# Local virtualenv / Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Git metadata
+.git/
+.gitignore
+.gitattributes
+
+# Runtime / generated data (not needed in the image)
+*.db
+*.sqlite
+*.sqlite3
+.llm_cache/
+.embed_cache/
+.hf_cache/
+models/
+
+# Eval + test assets are not part of the service image
+eval/
+tests/
+results/
+pytest.ini
+
+# Docs / editor noise
+*.md
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
