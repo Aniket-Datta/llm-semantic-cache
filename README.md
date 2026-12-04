@@ -11,7 +11,7 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Phase 3 (evaluation: QQP threshold sweep + paraphrase/control workload) complete.**
+> Status: **Phase 4 (false-positive analysis + final threshold) complete.**
 
 ---
 
@@ -185,10 +185,9 @@ duplicate-detection is stricter than "is this a safe paraphrase to reuse a cache
 answer for," so this sweep is a **conservative lower bound**, not the production
 value.
 
-The default `THRESHOLD` is therefore kept at **0.85** pending the paraphrase
-workload and the adversarial false-positive analysis, which are more
-representative of real cache usage. The final recommended value is set after
-those runs.
+The default `THRESHOLD` is therefore **0.85** — see the paraphrase workload and
+the adversarial false-positive analysis below, which are more representative of
+real cache usage and are what the final value is based on.
 
 ### Workload (paraphrase + control)
 
@@ -226,6 +225,86 @@ while keeping control false-hits at zero on this set. This agrees with the
 industry sweet spot and contrasts with QQP's ultra-conservative 0.98. The
 adversarial false-positive analysis (next) is what finally locks the value.
 
+### False positives (where the cache is wrong)
+
+A **false positive** is a cache *hit* that should have been a *miss*: two
+questions whose similarity clears the threshold but which actually mean different
+things. This is the failure mode that matters most — it returns a **wrong**
+answer. `eval/false_positives.py` quantifies it two ways (embeddings only, **no
+API calls**):
+
+```bash
+python -m eval.false_positives
+```
+
+**1. Harvested from QQP.** Among the 500 non-duplicate pairs, how many clear the
+threshold (→ [`results/false_positives.csv`](results/false_positives.csv)):
+
+| Threshold | False positives | FP rate | Recall (true duplicates caught) |
+| --- | --- | --- | --- |
+| 0.85 | 60 / 500 | 12.0% | 59.2% |
+| 0.90 | 28 / 500 | 5.6% | 42.2% |
+| 0.95 | 8 / 500 | 1.6% | 18.4% |
+
+Concrete examples of those harvested QQP false positives at 0.85 — real pairs
+labeled *not duplicate* whose similarity clears the threshold (→
+[`results/qqp_false_positives.csv`](results/qqp_false_positives.csv)):
+
+| Similarity | Question A | Question B |
+| --- | --- | --- |
+| 0.9660 | rehab center near **Johnson County** GA | rehab center near **Banks County** GA |
+| 0.9603 | Sennheiser CX-275s or Sony **MDR-XB50AP**? | Sennheiser CX-275s or Sony **MDR-XB30EX**? |
+| 0.9531 | innovations **Commerce Bank** is coming out with in 2016 | innovations **Associated Bank** is coming out with in 2016 |
+| 0.9525 | rehab center in **Walker County** GA | rehab center in **Randolph County** GA |
+| 0.9415 | Drug/Alcohol Rehab Center in **Kenai Peninsula** County AK | Drug/Alcohol Rehab Center in **Anchorage** County AK |
+
+These are the same named-entity failure mode as the hand-written cases below:
+near-identical phrasing, one swapped entity, very high cosine. (QQP labels are
+also noisy, so some "false positives" here are arguably true paraphrases — which
+is exactly why the QQP FP rate is a pessimistic upper bound.)
+
+**2. Hand-written adversarial cases** — near-identical wording, different meaning
+(→ [`results/adversarial_cases.csv`](results/adversarial_cases.csv)):
+
+| Category | Pair | Similarity | Hit @0.85 / .90 / .95 |
+| --- | --- | --- | --- |
+| number-swap | refund within **30** vs **60** days | 0.9235 | ✗ / ✗ / ok |
+| number-swap | price for **1** vs **10** users | 0.8678 | ✗ / ok / ok |
+| negation | smoking **allowed** vs **not allowed** | 0.9895 | ✗ / ✗ / ✗ |
+| negation | software **free** vs **not free** | 0.9703 | ✗ / ✗ / ✗ |
+| named-entity | capital of **Australia** vs **Austria** | 0.7104 | ok / ok / ok |
+| named-entity | visa to **Iran** vs **Iraq** | 0.7490 | ok / ok / ok |
+| named-entity | CEO of **Google** vs **Apple** | 0.7382 | ok / ok / ok |
+
+(✗ = a false hit at that threshold; `ok` = correctly misses.)
+
+**What this tells us:**
+
+- **Negation is the worst case.** "Is X allowed?" vs "is X *not* allowed?" scores
+  0.97–0.99 and false-hits at **every** threshold, including 0.95. Raising the
+  threshold does not fix it — the embedding model simply does not encode negation
+  strongly. This is a genuine, documented limitation of pure similarity caching.
+- **Number swaps** false-hit at 0.85–0.90 but are the one class a cheap guard can
+  catch (see below).
+- **Named-entity swaps already miss** — the model separates Australia/Austria,
+  Iran/Iraq and Google/Apple to 0.71–0.75, safely under all thresholds.
+
+**Optional numeric-token guard (measured, not shipped).** The script also
+evaluates a guard that refuses a hit unless the numeric tokens in both questions
+match. It removes both number-swap adversarials, but on QQP it is **net
+negative**: at 0.85 it removes only 4 of 60 false positives while dropping recall
+59.2% → 56.6% — i.e. to block **4** wrong matches it also blocks **~13** correct
+ones (≈13 of 500 true duplicates). Because it trades away more good hits than bad
+and adds complexity to the hit path, it is kept as a **documented eval finding,
+not wired into the live cache.**
+
+**Final threshold decision.** `THRESHOLD` is locked at **0.85**. The realistic
+paraphrase workload showed **zero** false hits with a wide separation gap there,
+and QQP's 12% FP rate is a pessimistic upper bound measured on deliberately hard
+near-duplicates. 0.85 maximizes real hit-rate while staying safe on representative
+traffic; the residual negation risk is inherent to embedding similarity at **any**
+threshold and is documented rather than papered over with a higher cutoff.
+
 > **Latency caveat.** The ~3.8 s miss latency is only realistic on a *cold* run
 > that actually calls Gemini. Reruns are served from the on-disk LLM cache and
 > return in milliseconds, so the headline speedup only reflects the first run.
@@ -234,7 +313,14 @@ adversarial false-positive analysis (next) is what finally locks the value.
 
 ## Limitations
 
-To be expanded as the project progresses. Known from the start: single process,
-in-memory similarity index, no authentication, `/stats` counters reset on
-restart. Evaluation uses a synthetic paraphrase workload and the QQP dataset
-(which has noisy labels) — details in Phase 3.
+Known limitations: single process, in-memory similarity index, no
+authentication, `/stats` counters reset on restart. Evaluation uses a synthetic
+paraphrase workload and the QQP dataset (which has noisy labels).
+
+**Semantic false positives.** Because matching is pure embedding similarity, the
+cache can wrongly reuse an answer for a question that is worded almost identically
+but means something different. The sharpest case is **negation** ("is X allowed?"
+vs "is X *not* allowed?"), which scores ~0.97–0.99 and false-hits at every usable
+threshold — raising `THRESHOLD` does not fix it. Number swaps ("30 days" vs "60
+days") are catchable by a numeric-token guard (measured in `eval/false_positives.py`
+but not shipped). See [Evaluation → False positives](#false-positives-where-the-cache-is-wrong).
