@@ -11,7 +11,9 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Phase 4 (false-positive analysis + final threshold) complete.**
+> Status: **Complete** — core cache, production guards (TTL + per-tenant LRU),
+> evaluation (QQP sweep, paraphrase/control workload, false-positive analysis),
+> test suite, load test, and Docker image.
 
 ---
 
@@ -145,6 +147,71 @@ curl -X POST http://127.0.0.1:8000/ask \
 # Inspect counters (optionally ?tenant_id=demo)
 curl http://127.0.0.1:8000/stats
 ```
+
+---
+
+## Running with Docker
+
+```bash
+docker build -t llm-semantic-cache .
+docker run --env-file .env -p 8000:8000 llm-semantic-cache
+```
+
+The embedding model is **baked into the image at build time**, so the container
+starts without downloading anything and runs fully offline for embeddings
+(`HF_HUB_OFFLINE=1`). Only the CPU build of PyTorch is installed, keeping the
+image around ~670 MB.
+
+`GEMINI_API_KEY` is **never baked into the image** — it is passed at runtime via
+`--env-file .env` (or `-e GEMINI_API_KEY=...`). The service starts fine without a
+key; the key is only needed when an actual cache *miss* calls Gemini.
+
+---
+
+## Testing
+
+```bash
+.venv\Scripts\python -m pytest        # or: python -m pytest
+```
+
+`tests/test_cache.py` has **6 tests** covering the cache's core behavior — hit
+after miss, TTL expiry, per-tenant LRU eviction, tenant isolation, scope
+separation by `system_prompt`, and persistence across a restart. They inject an
+**offline fake LLM**, so the suite makes **no API calls** and needs no key.
+
+---
+
+## Load test
+
+`eval/loadtest.py` drives the running service with concurrent clients and reports
+throughput and latency percentiles. It pre-warms its question pool (so the timed
+phase is all cache hits and spends no quota), then hammers `POST /ask`.
+
+```bash
+# In one shell: start the server
+uvicorn app.main:app
+
+# In another: 50 concurrent clients for 30s
+python -m eval.loadtest --url http://127.0.0.1:8000 --concurrency 50 --duration 30
+```
+
+Result (50 concurrent / 30 s, 100% cache hits →
+[`results/loadtest.md`](results/loadtest.md)):
+
+| Metric | Value |
+| --- | --- |
+| Requests | 594 (0 errors) |
+| Cache hit rate | 100% |
+| Throughput | 18.6 req/s |
+| Latency p50 / p95 / p99 | 2547 / 3390 / 3636 ms |
+
+> **Reading the latency.** The multi-second p50 here is **queueing under
+> saturation, not cache-lookup cost.** This is a single process and embedding is
+> CPU-bound under the GIL, so requests serialize and per-request latency ≈
+> concurrency ÷ throughput (50 ÷ 18.6 ≈ 2.7 s). An *unloaded* cache hit returns in
+> ~15–20 ms (see [`results/workload_results.md`](results/workload_results.md)).
+> The point this demonstrates is sustained throughput with zero errors and zero
+> LLM calls; lower tail latency comes from running more processes/replicas.
 
 ---
 
