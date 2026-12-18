@@ -1,0 +1,7 @@
+# Ruff lint configuration. Kept close to Ruff's default rule groups
+# (pycodestyle E4/E7/E9 + Pyflakes F) and adds import sorting (I) plus
+# unused-noqa cleanup (RUF100), so the CI lint gate stays small and predictable.
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "RUF100"]
