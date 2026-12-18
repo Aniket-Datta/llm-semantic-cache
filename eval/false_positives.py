@@ -44,7 +44,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from app.config import config  # noqa: E402
 from app.embed import Embedder  # noqa: E402
-from eval.qqp_sweep import SEED, N_PER_CLASS, compute_sims, load_pairs  # noqa: E402
+from eval.qqp_sweep import N_PER_CLASS, SEED, compute_sims, load_pairs  # noqa: E402
 
 # Thresholds the plan asks us to report FP counts at.
 REPORT_THRESHOLDS = (0.85, 0.90, 0.95)

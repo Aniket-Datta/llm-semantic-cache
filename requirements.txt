@@ -1,13 +1,17 @@
-fastapi
-uvicorn[standard]
-sentence-transformers
-numpy
-pandas
-matplotlib
-scikit-learn
-httpx
-datasets
-google-genai
-python-dotenv
-pytest
-pytest-asyncio
+# Service runtime dependencies (what the FastAPI app actually imports).
+# Dev/eval tooling (pytest, httpx, datasets, pandas, matplotlib, scikit-learn,
+# ruff) lives in requirements-dev.txt.
+#
+# torch is intentionally NOT pinned here: it is large and pulled in transitively
+# by sentence-transformers. The Dockerfile and CI install the CPU-only build
+# first (from the PyTorch CPU index) so the ~2GB CUDA wheel is never fetched.
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+# numpy is a range, not a hard pin: 2.5.x requires Python >=3.12 (used by local
+# dev on 3.14), while the python:3.11-slim Docker/CI image resolves 2.4.x. The
+# range keeps both interpreters working off one file.
+numpy>=2.4,<3
+sentence-transformers==6.3.0
+google-genai==3.7.0
+python-dotenv==1.2.4

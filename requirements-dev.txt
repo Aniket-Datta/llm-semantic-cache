@@ -1,0 +1,19 @@
+# Development and evaluation dependencies.
+# Installs the service runtime first, then the extra tooling needed to run the
+# test suite, the eval scripts, and the linter. Use this file for local dev/CI:
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# Tests
+pytest==9.2.0
+pytest-asyncio==1.5.0
+httpx==0.29.0
+
+# Eval scripts (eval/*.py)
+datasets==5.2.0
+pandas==3.1.2
+matplotlib==3.11.2
+scikit-learn==1.9.1
+
+# Lint
+ruff==0.17.8

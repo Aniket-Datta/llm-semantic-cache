@@ -64,7 +64,7 @@ async def _ask(client: httpx.AsyncClient, url: str, question: str) -> tuple[floa
         if resp.status_code != 200:
             return elapsed_ms, False, False
         return elapsed_ms, True, bool(resp.json().get("cache_hit", False))
-    except Exception:  # noqa: BLE001 - count any failure as an error
+    except Exception:
         return (time.perf_counter() - start) * 1000.0, False, False
 
 
@@ -100,7 +100,7 @@ async def run_loadtest(url: str, concurrency: int, duration: float) -> dict:
         try:
             health = await client.get(f"{url}/health", timeout=5.0)
             health.raise_for_status()
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             raise SystemExit(
                 f"Service not reachable at {url} ({err}). "
                 f"Start it with: uvicorn app.main:app"

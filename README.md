@@ -141,7 +141,7 @@ Copy it to `.env` for local dev.
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime only: pip install -r requirements.txt
 copy .env.example .env          # then edit .env and add GEMINI_API_KEY
 uvicorn app.main:app --reload   # serves on http://127.0.0.1:8000
 ```

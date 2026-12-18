@@ -83,7 +83,7 @@ class GeminiLLM:
                 if text is None:
                     raise LLMError("Gemini returned an empty response.")
                 return text
-            except Exception as err:  # noqa: BLE001 - we re-raise below
+            except Exception as err:  # broad catch: inspect, back off, re-raise below
                 last_err = err
                 if self._is_retryable(err) and attempt < self._max_retries - 1:
                     # Exponential backoff: 1s, 2s, 4s, 8s, ...

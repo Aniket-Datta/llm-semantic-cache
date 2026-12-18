@@ -50,8 +50,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from app.config import config  # noqa: E402
 from app.cache import SemanticCache  # noqa: E402
+from app.config import config  # noqa: E402
 from app.db import Database  # noqa: E402
 from app.embed import Embedder  # noqa: E402
 from app.llm import DiskCachedLLM, GeminiLLM  # noqa: E402
