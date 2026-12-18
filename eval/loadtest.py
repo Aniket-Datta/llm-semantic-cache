@@ -15,7 +15,9 @@ Usage (service must already be running, e.g. ``uvicorn app.main:app``):
     python -m eval.loadtest --url http://127.0.0.1:8000 --concurrency 50 --duration 30
 
 Results are printed and written to ``results/loadtest.json`` +
-``results/loadtest.md``.
+``results/loadtest.md``. Pass ``--label NAME`` to suffix those file names
+(e.g. ``--label after_c10`` -> ``results/loadtest_after_c10.json``) so a
+before/after sweep across several concurrency levels does not overwrite itself.
 """
 
 from __future__ import annotations
@@ -35,8 +37,15 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 _RESULTS_DIR = os.path.join(_REPO_ROOT, "results")
-_JSON_PATH = os.path.join(_RESULTS_DIR, "loadtest.json")
-_MD_PATH = os.path.join(_RESULTS_DIR, "loadtest.md")
+
+
+def _result_paths(label: str = "") -> tuple[str, str]:
+    """Return (json_path, md_path); ``label`` suffixes the file stem."""
+    suffix = f"_{label}" if label else ""
+    return (
+        os.path.join(_RESULTS_DIR, f"loadtest{suffix}.json"),
+        os.path.join(_RESULTS_DIR, f"loadtest{suffix}.md"),
+    )
 
 TENANT = "loadtest"
 
@@ -153,9 +162,10 @@ def _summarize(latencies, results, hits, wall_s, concurrency, duration, url) -> 
     }
 
 
-def _write_outputs(summary: dict) -> None:
+def _write_outputs(summary: dict, label: str = "") -> tuple[str, str]:
+    json_path, md_path = _result_paths(label)
     os.makedirs(_RESULTS_DIR, exist_ok=True)
-    with open(_JSON_PATH, "w", encoding="utf-8") as fh:
+    with open(json_path, "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2)
 
     lat = summary["latency_ms"]
@@ -196,8 +206,9 @@ def _write_outputs(summary: dict) -> None:
         "store) is the path to lower tail latency under load.",
         "",
     ]
-    with open(_MD_PATH, "w", encoding="utf-8") as fh:
+    with open(md_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
+    return json_path, md_path
 
 
 def main() -> None:
@@ -205,12 +216,17 @@ def main() -> None:
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--concurrency", type=int, default=50)
     parser.add_argument("--duration", type=float, default=30.0)
+    parser.add_argument(
+        "--label",
+        default="",
+        help="suffix for the result files, e.g. 'after_c10' -> results/loadtest_after_c10.json",
+    )
     args = parser.parse_args()
 
     summary = asyncio.run(
         run_loadtest(args.url, args.concurrency, args.duration)
     )
-    _write_outputs(summary)
+    json_path, md_path = _write_outputs(summary, args.label)
 
     lat = summary["latency_ms"]
     print(
@@ -221,7 +237,7 @@ def main() -> None:
         f"Latency ms  p50={lat['p50']}  p90={lat['p90']}  "
         f"p95={lat['p95']}  p99={lat['p99']}  max={lat['max']}"
     )
-    print(f"Wrote {_JSON_PATH} and {_MD_PATH}")
+    print(f"Wrote {json_path} and {md_path}")
 
 
 if __name__ == "__main__":
