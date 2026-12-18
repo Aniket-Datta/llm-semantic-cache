@@ -13,9 +13,18 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 - LLM (on a miss): Gemini free tier via the `google-genai` SDK
 - Tests: pytest · Container: Docker
 
-> Status: **Complete** — core cache, production guards (TTL + per-tenant LRU),
-> evaluation (QQP sweep, paraphrase/control workload, false-positive analysis),
-> test suite, load test, and Docker image.
+### Results at a glance
+
+| What | Result |
+| --- | --- |
+| Paraphrase hit-rate (threshold 0.85) | 50% (9/18), with **0** false hits on the control set |
+| Hit vs. miss latency | ~17 ms (cache hit, no LLM call) vs. ~3.8 s (live LLM miss) — ~226x faster |
+| Load (50 clients / 30 s, all hits) | 630 requests, 0 errors, 20.3 req/s |
+| Tests | 16 passing, fully offline (no API key needed) |
+
+Numbers are reproduced by the eval scripts in [`eval/`](eval/) and the load test
+below; see [Evaluation](#evaluation) for how the threshold was chosen and where
+the cache is deliberately wrong.
 
 ---
 
@@ -176,10 +185,16 @@ key; the key is only needed when an actual cache *miss* calls Gemini.
 .venv\Scripts\python -m pytest        # or: python -m pytest
 ```
 
-`tests/test_cache.py` has **6 tests** covering the cache's core behavior — hit
-after miss, TTL expiry, per-tenant LRU eviction, tenant isolation, scope
-separation by `system_prompt`, and persistence across a restart. They inject an
-**offline fake LLM**, so the suite makes **no API calls** and needs no key.
+The suite has **16 tests** and makes **no API calls** (it injects an **offline
+fake LLM**, so no key is needed):
+
+- `tests/test_cache.py` (6) covers the cache's core behavior — hit after miss,
+  TTL expiry, per-tenant LRU eviction, tenant isolation, scope separation by
+  `system_prompt`, and persistence across a restart.
+- `tests/test_api.py` (10) drives the real FastAPI app with `TestClient` —
+  `/ask` miss-then-hit, `/stats` shape and per-tenant counts, request validation
+  (422s), the **502** returned when the LLM backend fails, and a regression test
+  that an expired entry triggers a fresh LLM call.
 
 ---
 
@@ -239,6 +254,25 @@ own in-memory index and their own `/stats` counters.
 ---
 
 ## Evaluation
+
+### How the threshold was chosen
+
+The cosine `THRESHOLD` (**0.85**) is the result of three evaluations that pull in
+different directions — read this first, then the detail below:
+
+1. **QQP threshold sweep** says the strict precision-first winner is **0.98**, but
+   recall there is only ~7%, so the cache would almost never hit. QQP is a hard,
+   noisily-labelled benchmark — a conservative *lower bound*, not a usable value.
+2. **Paraphrase/control workload** shows a wide separation gap (true paraphrases
+   0.48–0.94 vs. top unrelated control 0.37), so anything in **0.78–0.82** would
+   already capture most paraphrases with zero control collisions.
+3. **Adversarial false-positive analysis** shows the real risk is not unrelated
+   topics but *near-misses* (negation, swapped numbers/entities). Pushing the
+   threshold lower to chase recall lets more of those through.
+
+**0.85** is the balance point: it sits above the workload's "free recall" band for
+a safety margin against near-misses, while staying far below QQP's unusable 0.98.
+It is a deliberate, documented trade-off, not a tuned-to-the-data number.
 
 ### Threshold sweep (QQP)
 
@@ -308,12 +342,18 @@ Results at the current `THRESHOLD = 0.85`:
 | Max control similarity | 0.3738 |
 
 **Separation gap.** Every true paraphrase scores **0.48–0.94** while the
-closest unrelated control tops out at **0.37** — a wide margin. At 0.85 the cache
-is very safe (zero false hits) but leaves hits on the table: lowering the
+closest unrelated control tops out at **0.37** — a wide margin. Lowering the
 threshold toward **~0.78–0.82** would recover most of the missed paraphrases
-while keeping control false-hits at zero on this set. This agrees with the
-industry sweet spot and contrasts with QQP's ultra-conservative 0.98. The
-adversarial false-positive analysis (next) is what finally locks the value.
+while keeping control false-hits at zero on this set, which agrees with the
+industry sweet spot and contrasts with QQP's ultra-conservative 0.98.
+
+> **Read the 0% control false-hit-rate honestly.** The 10 controls are simply
+> *unrelated* questions (max similarity 0.37), so this result only shows that
+> obviously-different topics don't collide — a sanity check, not a safety proof.
+> The result that actually stress-tests the cache is the **adversarial +
+> QQP-harvested false-positive analysis below**, which uses *near-misses*
+> (swapped numbers/entities, negation) where the questions look almost identical.
+> That is what finally locks the threshold.
 
 ### False positives (where the cache is wrong)
 
@@ -395,9 +435,41 @@ near-duplicates. 0.85 maximizes real hit-rate while staying safe on representati
 traffic; the residual negation risk is inherent to embedding similarity at **any**
 threshold and is documented rather than papered over with a higher cutoff.
 
-> **Latency caveat.** The ~3.8 s miss latency is only realistic on a *cold* run
-> that actually calls Gemini. Reruns are served from the on-disk LLM cache and
-> return in milliseconds, so the headline speedup only reflects the first run.
+> **Latency caveat (eval script only).** The ~3.8 s miss latency is only
+> realistic on a *cold* run that actually calls Gemini. The **eval scripts** wrap
+> the LLM in `DiskCachedLLM`, so on reruns their misses are served from the
+> on-disk cache in milliseconds — the headline speedup there only reflects the
+> first run. The **live service does not** wrap Gemini in `DiskCachedLLM` (see
+> [Design decisions](#design-decisions)), so a genuine cache *miss* in production
+> always pays the full ~seconds LLM latency; only true cache *hits* are the
+> ~17 ms path.
+
+---
+
+## Design decisions
+
+- **Hard scope + soft similarity.** An entry is only reusable when `tenant_id`,
+  `model`, and `prompt_hash = sha256(system_prompt)` all match exactly; *within*
+  that scope, reuse is decided by cosine similarity ≥ `THRESHOLD`. Hard metadata
+  boundaries prevent cross-tenant/model/prompt leakage; soft similarity is what
+  makes paraphrases hit.
+- **Local embeddings.** `all-MiniLM-L6-v2` runs in-process — free, private, and
+  no per-embedding API cost or network dependency.
+- **SQLite + in-memory NumPy index.** SQLite is the durable store; a per-scope
+  NumPy matrix gives fast dot-product lookup. Simple and dependency-light for a
+  single-node service.
+- **`DiskCachedLLM` is eval-only, not in the live service.** It has no TTL, so
+  wrapping the live LLM in it would serve stale answers after an entry expired
+  (fixed by calling Gemini directly). It exists purely to make eval reruns free.
+- **`THRESHOLD = 0.85`.** A deliberate trade-off across three evaluations — see
+  [How the threshold was chosen](#how-the-threshold-was-chosen).
+- **SQLite WAL + `synchronous=NORMAL`, and a single torch thread.** Both are
+  measured throughput changes — per-hit commit cost drops ~8 ms → ~0.1 ms, and
+  pinning torch to one thread avoids BLAS oversubscription under the request
+  threadpool. See [Performance tuning](#performance-tuning).
+- **`google-genai` SDK, model `gemini-3.5-flash-lite`.** The current SDK (not the
+  deprecated `google-generativeai`) and a free-tier model, both overridable by
+  env var.
 
 ---
 
