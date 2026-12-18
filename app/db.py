@@ -66,6 +66,11 @@ class Database:
         self._conn = sqlite3.connect(cfg.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
+        # WAL + synchronous=NORMAL make the per-hit commit cheap (~8ms fsync ->
+        # ~0.1ms append). Tradeoff: an OS/power loss can lose the last few
+        # access-time/hit-count updates (LRU/stats metadata), never answers.
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
         self._init_schema()
 
     def _init_schema(self) -> None:

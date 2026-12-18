@@ -4,10 +4,15 @@
 # Personal planning doc (intent only; not for publication)
 PLAN.md
 
-# Databases
+# Databases (incl. SQLite WAL sidecar files)
 *.db
 *.sqlite
 *.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
 
 # Disk caches (LLM responses, embeddings, HF datasets)
 .llm_cache/
