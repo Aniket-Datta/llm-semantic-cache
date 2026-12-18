@@ -1,8 +1,12 @@
 """FastAPI entrypoint: POST /ask and GET /stats.
 
 Startup wires the four collaborators together - the embedder (model loaded
-once), the SQLite database, the LLM backend (Gemini, wrapped in a disk cache),
-and the SemanticCache that ties them together. Endpoints are declared ``def``
+once), the SQLite database, the LLM backend (Gemini, called directly), and the
+SemanticCache that ties them together. The service deliberately does NOT wrap
+Gemini in ``DiskCachedLLM``: that disk cache has no TTL, so after a cache entry
+expires a miss would be served a stale on-disk answer instead of re-querying
+the model. ``DiskCachedLLM`` is for the offline eval scripts only. Endpoints
+are declared ``def``
 (not ``async def``) on purpose: encoding and the LLM call are blocking work, so
 FastAPI runs them in a worker threadpool and the cache guards shared state with
 its own lock.
@@ -20,7 +24,7 @@ from app.cache import SemanticCache
 from app.config import config
 from app.db import Database
 from app.embed import Embedder
-from app.llm import DiskCachedLLM, GeminiLLM
+from app.llm import GeminiLLM
 
 
 class AskRequest(BaseModel):
@@ -54,7 +58,7 @@ async def lifespan(app: FastAPI):
     embedder = Embedder(config)
     embedder.load()  # pay the model-load cost once, now
     db = Database(config)
-    llm = DiskCachedLLM(GeminiLLM(config), config)
+    llm = GeminiLLM(config)
     cache = SemanticCache(embedder=embedder, db=db, llm=llm, cfg=config)
     cache.load()  # rebuild the in-memory index from SQLite
     state["cache"] = cache
