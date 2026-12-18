@@ -58,6 +58,13 @@ state: dict[str, SemanticCache] = {}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # One torch thread per process: under the FastAPI threadpool, per-request
+    # BLAS threads oversubscribe the CPU and lower concurrent throughput. Scale
+    # out with processes (uvicorn --workers N), not intra-op threads.
+    import torch
+
+    torch.set_num_threads(1)
+
     embedder = Embedder(config)
     embedder.load()  # pay the model-load cost once, now
     db = Database(config)
