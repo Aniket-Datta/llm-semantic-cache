@@ -67,8 +67,10 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         # WAL + synchronous=NORMAL make the per-hit commit cheap (~8ms fsync ->
-        # ~0.1ms append). Tradeoff: an OS/power loss can lose the last few
-        # access-time/hit-count updates (LRU/stats metadata), never answers.
+        # ~0.1ms append). Tradeoff: with synchronous=NORMAL an OS/power loss can
+        # lose the last few committed transactions (usually access-time/hit-count
+        # updates, but possibly a just-inserted answer). The DB stays consistent,
+        # not corrupted, and a plain app/process crash loses nothing.
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._init_schema()
