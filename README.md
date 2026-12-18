@@ -1,5 +1,7 @@
 # llm-semantic-cache
 
+[![CI](https://github.com/Aniket-Datta/llm-semantic-cache/actions/workflows/ci.yml/badge.svg)](https://github.com/Aniket-Datta/llm-semantic-cache/actions/workflows/ci.yml)
+
 A FastAPI service that answers repeated or paraphrased questions from a
 **semantic similarity cache** instead of calling the LLM. On a cache hit it
 returns a stored answer in milliseconds and makes **no LLM call**; on a miss it
