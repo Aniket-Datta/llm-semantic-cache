@@ -202,18 +202,39 @@ Result (50 concurrent / 30 s, 100% cache hits →
 
 | Metric | Value |
 | --- | --- |
-| Requests | 594 (0 errors) |
+| Requests | 630 (0 errors) |
 | Cache hit rate | 100% |
-| Throughput | 18.6 req/s |
-| Latency p50 / p95 / p99 | 2547 / 3390 / 3636 ms |
+| Throughput | 20.3 req/s |
+| Latency p50 / p95 / p99 | 2420 / 2862 / 4214 ms |
 
 > **Reading the latency.** The multi-second p50 here is **queueing under
 > saturation, not cache-lookup cost.** This is a single process and embedding is
 > CPU-bound under the GIL, so requests serialize and per-request latency ≈
-> concurrency ÷ throughput (50 ÷ 18.6 ≈ 2.7 s). An *unloaded* cache hit returns in
+> concurrency ÷ throughput (50 ÷ 20.3 ≈ 2.5 s). An *unloaded* cache hit returns in
 > ~15–20 ms (see [`results/workload_results.md`](results/workload_results.md)).
 > The point this demonstrates is sustained throughput with zero errors and zero
 > LLM calls; lower tail latency comes from running more processes/replicas.
+
+### Performance tuning
+
+Two measured, low-risk changes profiled on the hit path:
+
+- **SQLite WAL + `synchronous=NORMAL`.** Every hit commits a `last_accessed` /
+  `hit_count` update; the default rollback journal fsyncs the whole DB each time
+  (~8 ms). WAL turns that into a small append (~0.1 ms), lifting single-client
+  hit throughput from ~21 to ~69 req/s in isolation. An OS/power loss can lose
+  only the last few access-time/hit-count updates (LRU/stats metadata), never
+  cached answers.
+- **`torch.set_num_threads(1)` at startup.** Under the request threadpool,
+  per-call BLAS threads oversubscribe the CPU; pinning to one thread raised
+  throughput at 10–50 concurrent clients by ~40–60% with no single-request
+  penalty.
+
+At full saturation (50 clients) the single-process GIL + CPU-bound embedding is
+still the ceiling, so the end-to-end gain there is modest (18.6 → 20.3 req/s,
+p95 3390 → 2862 ms). Past that ceiling the answer is horizontal scale
+(`uvicorn --workers N` or replicas) — note that multiple workers each hold their
+own in-memory index and their own `/stats` counters.
 
 ---
 
