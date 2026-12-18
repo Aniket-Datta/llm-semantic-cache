@@ -17,11 +17,16 @@ calls the LLM, stores the question/embedding/answer, and returns the new answer.
 
 | What | Result |
 | --- | --- |
-| Paraphrase hit-rate (threshold 0.85) | 50% (9/18), with **0** false hits on the control set |
-| Hit vs. miss latency | ~17 ms (cache hit, no LLM call) vs. ~3.8 s (live LLM miss) — ~226x faster |
-| Load (50 clients / 30 s, all hits) | 630 requests, 0 errors, 20.3 req/s |
+| Paraphrase hit-rate (threshold 0.85) | 50% (9/18) on a curated paraphrase set |
+| Wrong hits on hard near-duplicates | 12% (60 of 500 QQP non-duplicate pairs match at 0.85) |
+| Known failure mode | Negation ("is X allowed?" vs "is X *not* allowed?") scores ~0.97–0.99 and false-hits at every threshold |
+| Hit vs. miss latency | ~17 ms (cache hit, no LLM call) vs. ~3.8 s (live LLM miss) |
+| Load (fresh DB, all hits) | 53 req/s at 1 client, ~74 req/s at 10–50 clients, 0 errors |
 | Tests | 16 passing, fully offline (no API key needed) |
 
+The control set (10 unrelated questions, max similarity 0.37) has 0 false hits,
+but that only shows unrelated topics don't collide; the real safety evidence is
+the [false-positive analysis](#false-positives-where-the-cache-is-wrong) below.
 Numbers are reproduced by the eval scripts in [`eval/`](eval/) and the load test
 below; see [Evaluation](#evaluation) for how the threshold was chosen and where
 the cache is deliberately wrong.
