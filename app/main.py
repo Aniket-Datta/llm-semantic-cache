@@ -14,17 +14,20 @@ its own lock.
 
 from __future__ import annotations
 
+import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.cache import SemanticCache
 from app.config import config
 from app.db import Database
 from app.embed import Embedder
-from app.llm import GeminiLLM
+from app.llm import GeminiLLM, LLMError
+
+logger = logging.getLogger("app.main")
 
 
 class AskRequest(BaseModel):
@@ -79,12 +82,22 @@ def ask(req: AskRequest) -> AskResponse:
     system_prompt = req.system_prompt or ""
 
     start = time.perf_counter()
-    result = cache.ask(
-        question=req.question,
-        tenant_id=req.tenant_id,
-        model=model,
-        system_prompt=system_prompt,
-    )
+    try:
+        result = cache.ask(
+            question=req.question,
+            tenant_id=req.tenant_id,
+            model=model,
+            system_prompt=system_prompt,
+        )
+    except LLMError:
+        # Miss reached the LLM and failed; the cache is written only after a
+        # successful call, so nothing is half-saved and a retry is safe. Keep
+        # the real cause in the server log, not in the client response.
+        logger.exception("LLM call failed for tenant_id=%s", req.tenant_id)
+        raise HTTPException(
+            status_code=502,
+            detail="The language model backend is currently unavailable.",
+        )
     latency_ms = (time.perf_counter() - start) * 1000.0
 
     return AskResponse(
