@@ -212,44 +212,53 @@ uvicorn app.main:app
 python -m eval.loadtest --url http://127.0.0.1:8000 --concurrency 50 --duration 30
 ```
 
-Result (50 concurrent / 30 s, 100% cache hits →
-[`results/loadtest.md`](results/loadtest.md)):
+Result (50 concurrent / 30 s, 100% cache hits, fresh DB →
+[`results/loadtest_after_c50.md`](results/loadtest_after_c50.md)):
 
 | Metric | Value |
 | --- | --- |
-| Requests | 630 (0 errors) |
+| Requests | 2251 (0 errors) |
 | Cache hit rate | 100% |
-| Throughput | 20.3 req/s |
-| Latency p50 / p95 / p99 | 2420 / 2862 / 4214 ms |
+| Throughput | 74.3 req/s |
+| Latency p50 / p95 / p99 | 677 / 780 / 889 ms |
 
-> **Reading the latency.** The multi-second p50 here is **queueing under
+> **Reading the latency.** The sub-second p50 here is **queueing under
 > saturation, not cache-lookup cost.** This is a single process and embedding is
 > CPU-bound under the GIL, so requests serialize and per-request latency ≈
-> concurrency ÷ throughput (50 ÷ 20.3 ≈ 2.5 s). An *unloaded* cache hit returns in
-> ~15–20 ms (see [`results/workload_results.md`](results/workload_results.md)).
-> The point this demonstrates is sustained throughput with zero errors and zero
-> LLM calls; lower tail latency comes from running more processes/replicas.
+> concurrency ÷ throughput (50 ÷ 74.3 ≈ 0.7 s). An *unloaded* cache hit returns in
+> ~16 ms (see the 1-client row in the sweep below, or
+> [`results/workload_results.md`](results/workload_results.md)). The point this
+> demonstrates is sustained throughput with zero errors and zero LLM calls; lower
+> tail latency comes from running more processes/replicas.
 
 ### Performance tuning
 
-Two measured, low-risk changes profiled on the hit path:
+Two measured, low-risk changes on the hit path: **SQLite WAL +
+`synchronous=NORMAL`** (every hit commits a `last_accessed` / `hit_count` update;
+the default rollback journal fsyncs the whole DB each time, WAL turns that into a
+small append) and **`torch.set_num_threads(1)` at startup** (under the request
+threadpool, per-call BLAS threads oversubscribe the CPU).
 
-- **SQLite WAL + `synchronous=NORMAL`.** Every hit commits a `last_accessed` /
-  `hit_count` update; the default rollback journal fsyncs the whole DB each time
-  (~8 ms). WAL turns that into a small append (~0.1 ms), lifting single-client
-  hit throughput from ~21 to ~69 req/s in isolation. An OS/power loss can lose
-  only the last few access-time/hit-count updates (LRU/stats metadata), never
-  cached answers.
-- **`torch.set_num_threads(1)` at startup.** Under the request threadpool,
-  per-call BLAS threads oversubscribe the CPU; pinning to one thread raised
-  throughput at 10–50 concurrent clients by ~40–60% with no single-request
-  penalty.
+Before/after on the same machine, each run against a fresh database
+(concurrency × 30 s, 100% cache hits):
 
-At full saturation (50 clients) the single-process GIL + CPU-bound embedding is
-still the ceiling, so the end-to-end gain there is modest (18.6 → 20.3 req/s,
-p95 3390 → 2862 ms). Past that ceiling the answer is horizontal scale
-(`uvicorn --workers N` or replicas) — note that multiple workers each hold their
-own in-memory index and their own `/stats` counters.
+| Clients | Before req/s | After req/s | Before p95 | After p95 |
+| --- | --- | --- | --- | --- |
+| 1  | 6.8 | 53.3 | 364 ms   | 36 ms  |
+| 10 | 5.4 | 74.5 | 4774 ms  | 184 ms |
+| 50 | 6.1 | 74.3 | 18293 ms | 780 ms |
+
+Source files: `results/loadtest_before_c{1,10,50}.md` and
+`results/loadtest_after_c{1,10,50}.md`. "Before" is commit `b7041e2` (no WAL, no
+torch pin); "after" is the current code.
+
+The gap is this large partly because the dev machine stores the DB on a
+OneDrive-synced path, where the pre-WAL per-hit `fsync` is especially expensive —
+WAL + `synchronous=NORMAL` drops that commit to ~0.1 ms. On faster storage the
+absolute win is smaller, but the direction holds. Past the single-process GIL +
+CPU-bound embedding ceiling, horizontal scale (`uvicorn --workers N` or replicas)
+is the next step — each worker holds its own in-memory index and its own
+`/stats` counters.
 
 ---
 

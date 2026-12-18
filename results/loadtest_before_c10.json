@@ -1,0 +1,19 @@
+{
+  "url": "http://127.0.0.1:8000",
+  "concurrency": 10,
+  "duration_s": 30.0,
+  "wall_s": 31.58,
+  "requests_total": 172,
+  "requests_ok": 172,
+  "requests_error": 0,
+  "throughput_rps": 5.4,
+  "cache_hit_rate": 1.0,
+  "latency_ms": {
+    "p50": 1193.52,
+    "p90": 3479.57,
+    "p95": 4773.54,
+    "p99": 7147.12,
+    "max": 7446.3,
+    "mean": 1811.77
+  }
+}
